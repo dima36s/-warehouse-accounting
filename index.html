@@ -1,0 +1,238 @@
+<!doctype html>
+<html lang="ru">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Учёт склада — хранение паллет</title>
+  <meta name="description" content="Учёт хранения паллет: журнал операций, расчёт за месяц и отчёт в Excel">
+  <link rel="icon" href="favicon.svg" type="image/svg+xml">
+  <link rel="stylesheet" href="css/style.css">
+</head>
+<body>
+  <header class="topbar">
+    <div class="topbar-inner">
+      <a class="brand" href="./" aria-label="Учёт склада, на главную">
+        <svg class="brand-mark" viewBox="0 0 24 24" aria-hidden="true"><path d="M2 17h20v2H2zm2-3h4v2H4zm6 0h4v2h-4zm6 0h4v2h-4zM4 6h16v7H4z" fill="currentColor"/></svg>
+        <span>Учёт склада</span>
+      </a>
+
+      <div class="client-bar" id="clientBar" hidden>
+        <label class="sr-only" for="clientSelect">Клиент</label>
+        <select id="clientSelect" class="select client-select"></select>
+        <details class="menu" id="clientMenu">
+          <summary class="btn btn-quiet" aria-label="Действия с клиентом">Клиент…</summary>
+          <div class="menu-list" role="menu">
+            <button type="button" role="menuitem" data-action="client-new">Новый клиент</button>
+            <button type="button" role="menuitem" data-action="client-rename">Переименовать</button>
+            <button type="button" role="menuitem" data-action="client-delete" class="danger">Удалить клиента</button>
+          </div>
+        </details>
+      </div>
+
+      <nav class="month-nav" id="monthNav" aria-label="Выбор месяца" hidden>
+        <button type="button" class="btn btn-icon" id="prevMonth" aria-label="Предыдущий месяц">
+          <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M15 5l-7 7 7 7" fill="none" stroke="currentColor" stroke-width="2"/></svg>
+        </button>
+        <label class="sr-only" for="monthSelect">Месяц</label>
+        <select id="monthSelect" class="select"></select>
+        <label class="sr-only" for="yearSelect">Год</label>
+        <select id="yearSelect" class="select"></select>
+        <button type="button" class="btn btn-icon" id="nextMonth" aria-label="Следующий месяц">
+          <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M9 5l7 7-7 7" fill="none" stroke="currentColor" stroke-width="2"/></svg>
+        </button>
+      </nav>
+
+      <div class="export-bar" id="exportBar" hidden>
+        <button type="button" class="btn btn-primary" data-action="export-month">Скачать отчёт Excel</button>
+        <details class="menu menu-right">
+          <summary class="btn btn-quiet">Ещё</summary>
+          <div class="menu-list" role="menu">
+            <button type="button" role="menuitem" data-action="export-all">Все клиенты за месяц в Excel</button>
+            <button type="button" role="menuitem" data-action="export-year">Доходы за год в Excel</button>
+            <hr>
+            <button type="button" role="menuitem" data-action="backup">Сохранить резервную копию</button>
+            <button type="button" role="menuitem" data-action="restore">Восстановить из копии</button>
+          </div>
+        </details>
+      </div>
+    </div>
+  </header>
+
+  <main>
+    <!-- Первый запуск -->
+    <section class="welcome" id="welcome" hidden>
+      <h1>Учёт хранения паллет</h1>
+      <p class="lead">Вносите приход и отгрузку паллет по дням — приложение посчитает хранение по тарифу, услуги и сумму к оплате за месяц, а отчёт выгрузит в Excel.</p>
+      <form class="welcome-form" id="welcomeForm">
+        <label for="welcomeName">Название клиента</label>
+        <div class="row">
+          <input id="welcomeName" class="input" autocomplete="off" placeholder="Например, ООО «Северный ветер»" required maxlength="120">
+          <button class="btn btn-primary" type="submit">Добавить клиента</button>
+        </div>
+      </form>
+      <p class="welcome-alt">
+        Хотите сначала посмотреть, как это работает?
+        <button type="button" class="link" data-action="load-sample">Открыть пример за ноябрь 2026</button>
+        или
+        <button type="button" class="link" data-action="restore">восстановить из копии</button>.
+      </p>
+    </section>
+
+    <!-- Рабочая область -->
+    <div class="workspace" id="workspace" hidden>
+      <section class="statement" aria-labelledby="statementTitle">
+        <div class="statement-head">
+          <h1 id="statementTitle"></h1>
+          <p id="statementSub" class="muted"></p>
+        </div>
+        <div class="equation" id="equation"></div>
+      </section>
+
+      <div class="columns">
+        <section class="sheet journal" aria-labelledby="journalTitle">
+          <div class="sheet-head">
+            <h2 id="journalTitle">Журнал операций</h2>
+            <p class="muted">Погрузка — паллеты, которые отдали клиенту. Разгрузка — паллеты, которые приняли на склад.</p>
+          </div>
+
+          <div class="opening" id="opening"></div>
+
+          <div class="ops">
+            <div class="op-row op-head" aria-hidden="true">
+              <span>Дата</span>
+              <span>Заказы</span>
+              <span>Погрузка, отдал</span>
+              <span>Разгрузка, принял</span>
+              <span>Перепалечи&shy;вание</span>
+              <span>Остаток</span>
+              <span>Примечание</span>
+              <span></span>
+            </div>
+            <div id="opsBody"></div>
+          </div>
+          <p class="ops-empty muted" id="opsEmpty" hidden>В этом месяце операций пока нет. Хранение считается по остатку на начало месяца.</p>
+
+          <div class="journal-actions">
+            <button type="button" class="btn btn-secondary" data-action="op-add">Добавить операцию</button>
+          </div>
+          <ul class="warnings" id="warnings" aria-live="polite"></ul>
+        </section>
+
+        <section class="sheet results" aria-labelledby="storageTitle">
+          <div class="sheet-head">
+            <h2 id="storageTitle">Хранение паллет</h2>
+            <p class="muted" id="storageHint"></p>
+          </div>
+          <div class="table-wrap">
+            <table class="calc-table" id="storageTable"></table>
+          </div>
+
+          <div class="sheet-head sheet-head-spaced">
+            <h2>Услуги</h2>
+          </div>
+          <div class="table-wrap">
+            <table class="calc-table" id="servicesTable"></table>
+          </div>
+        </section>
+      </div>
+
+      <div class="columns columns-lower">
+        <section class="sheet tariffs" aria-labelledby="tariffsTitle">
+          <div class="sheet-head">
+            <h2 id="tariffsTitle">Тарифы</h2>
+            <p class="muted" id="tariffsHint"></p>
+          </div>
+          <form id="tariffsForm" class="tariffs-form" autocomplete="off">
+            <fieldset>
+              <legend>Хранение, ₽ за паллету в сутки</legend>
+              <div class="tariff-line">
+                <label for="t-priceLow">Если паллет меньше <output id="t-thresholdEcho">35</output></label>
+                <input class="input num" id="t-priceLow" name="priceLow" type="number" min="0" step="0.01" inputmode="decimal">
+              </div>
+              <div class="tariff-line">
+                <label for="t-priceHigh">Если паллет <output id="t-thresholdEcho2">35</output> и больше</label>
+                <input class="input num" id="t-priceHigh" name="priceHigh" type="number" min="0" step="0.01" inputmode="decimal">
+              </div>
+              <div class="tariff-line">
+                <label for="t-threshold">Порог, паллет</label>
+                <input class="input num" id="t-threshold" name="threshold" type="number" min="0" step="1" inputmode="numeric">
+              </div>
+            </fieldset>
+            <fieldset>
+              <legend>Услуги, ₽</legend>
+              <div class="tariff-line">
+                <label for="t-orderPrice">Заказ</label>
+                <input class="input num" id="t-orderPrice" name="orderPrice" type="number" min="0" step="0.01" inputmode="decimal">
+              </div>
+              <div class="tariff-line">
+                <label for="t-loadPrice">Погрузка, за паллету</label>
+                <input class="input num" id="t-loadPrice" name="loadPrice" type="number" min="0" step="0.01" inputmode="decimal">
+              </div>
+              <div class="tariff-line">
+                <label for="t-unloadPrice">Разгрузка, за паллету</label>
+                <input class="input num" id="t-unloadPrice" name="unloadPrice" type="number" min="0" step="0.01" inputmode="decimal">
+              </div>
+              <div class="tariff-line">
+                <label for="t-repalPrice">Перепалечивание, за паллету</label>
+                <input class="input num" id="t-repalPrice" name="repalPrice" type="number" min="0" step="0.01" inputmode="decimal">
+              </div>
+            </fieldset>
+          </form>
+          <p class="tariffs-reset" id="tariffsReset" hidden>
+            <button type="button" class="link" data-action="tariffs-reset">Убрать изменения этого месяца</button>
+          </p>
+        </section>
+
+        <section class="sheet year" aria-labelledby="yearTitle">
+          <div class="sheet-head sheet-head-row">
+            <div>
+              <h2 id="yearTitle"></h2>
+              <p class="muted">По всем клиентам. Нажмите на месяц, чтобы открыть его.</p>
+            </div>
+            <button type="button" class="btn btn-quiet" data-action="export-year">Скачать за год</button>
+          </div>
+          <div class="table-wrap">
+            <table class="calc-table year-table" id="yearTable"></table>
+          </div>
+        </section>
+      </div>
+
+      <section class="sheet data-note" aria-labelledby="dataTitle">
+        <h2 id="dataTitle">Где хранятся данные</h2>
+        <p>Всё, что вы вводите, сохраняется в этом браузере на этом компьютере. Чтобы не потерять данные и перенести их на другое устройство, время от времени сохраняйте резервную копию — это один файл.</p>
+        <div class="row">
+          <button type="button" class="btn btn-secondary" data-action="backup">Сохранить резервную копию</button>
+          <button type="button" class="btn btn-quiet" data-action="restore">Восстановить из копии</button>
+          <button type="button" class="btn btn-quiet" data-action="load-sample">Добавить пример за ноябрь 2026</button>
+        </div>
+      </section>
+    </div>
+  </main>
+
+  <dialog class="dialog" id="dialog">
+    <form method="dialog" id="dialogForm">
+      <h2 id="dialogTitle"></h2>
+      <p id="dialogText" class="muted"></p>
+      <div id="dialogField" hidden>
+        <label for="dialogInput" id="dialogLabel">Название клиента</label>
+        <input id="dialogInput" class="input" autocomplete="off" maxlength="120">
+      </div>
+      <div class="dialog-actions">
+        <button type="button" class="btn btn-quiet" value="cancel" id="dialogCancel">Отмена</button>
+        <button type="submit" class="btn btn-primary" value="ok" id="dialogOk"></button>
+      </div>
+    </form>
+  </dialog>
+
+  <input type="file" id="restoreFile" accept=".json,application/json" hidden>
+  <div class="toast" id="toast" role="status" aria-live="polite" hidden></div>
+
+  <script src="vendor/jszip.min.js"></script>
+  <script src="js/calc.js"></script>
+  <script src="js/xlsx.js"></script>
+  <script src="js/report.js"></script>
+  <script src="js/store.js"></script>
+  <script src="js/sample.js"></script>
+  <script src="js/app.js"></script>
+</body>
+</html>

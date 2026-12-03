@@ -1,0 +1,10 @@
+{
+  "name": "warehouse-accounting",
+  "version": "1.0.0",
+  "private": true,
+  "description": "Учёт хранения паллет: журнал операций, расчёт за месяц, отчёт в Excel",
+  "scripts": {
+    "test": "node --test tests/*.test.js"
+  },
+  "license": "MIT"
+}
